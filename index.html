@@ -579,9 +579,16 @@ function renderBoard() {
   $("#statPeople").textContent = new Set(POSTS.map(p => (p.name || "").trim().toLowerCase())).size;
 }
 
+let LAST_SIG = "";
 async function refresh() {
-  try { POSTS = await store.list(); renderBoard(); }
-  catch (e) { console.error(e); toast("Couldn't load the board. Please refresh the page."); }
+  try {
+    const data = await store.list();
+    const sig = data.map(p => p.id).join(",");
+    if (sig === LAST_SIG) return;                       // nothing new, so don't touch the DOM
+    const playing = $$("#boardGrid video").some(v => !v.paused && !v.ended);
+    if (playing && LAST_SIG) return;                    // new posts will show on the next refresh after it stops
+    LAST_SIG = sig; POSTS = data; renderBoard();
+  } catch (e) { console.error(e); toast("Couldn't load the board. Please refresh the page."); }
 }
 
 /* ---------------- composer ---------------- */
@@ -723,6 +730,7 @@ async function submit(e) {
     if (att) { post.media_url = await store.upload(att.file); post.media_type = att.type; }
     const saved = await store.add(post);
     POSTS.unshift(saved); renderBoard();
+    LAST_SIG = POSTS.map(p => p.id).join(",");
     resetForm(); closeComposer(); confetti(); toast("🎉 Posted! Thanks for celebrating Hemant.");
     document.getElementById("board").scrollIntoView({ behavior: "smooth" });
   } catch (err) {
